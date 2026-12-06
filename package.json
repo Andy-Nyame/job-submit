@@ -1,34 +1,32 @@
 {
-  "name": "capt-bob-jobsubmit",
+  "name": "my-exam-prep",
   "version": "0.1.0",
   "private": true,
-  "description": "Remote job-submission and production workflow platform for Capt. Bob Cedi's Artworks.",
+  "description": "A private learning and examination preparation platform.",
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build --webpack",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/domain/*.test.ts src/lib/*.test.ts",
+    "test": "node --import tsx --test src/config/*.test.ts src/domain/*.test.ts src/server/ai/*.test.ts",
+    "check": "npm run lint && npm run typecheck && npm test",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:format": "prisma format",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:push": "prisma db push"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "7.10.0",
-    "@prisma/client": "7.10.0",
-    "@supabase/ssr": "0.12.7",
-    "@supabase/supabase-js": "2.117.3",
-    "@vercel/blob": "^2.8.1",
-    "next": "16.4.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@vercel/blob": "2.9.0",
+    "next": "16.5.0",
     "pg": "8.23.0",
-    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1"
@@ -38,25 +36,22 @@
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "22.20.5",
     "@types/pg": "8.23.1",
-    "@types/qrcode": "^1.5.5",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "babel-plugin-react-compiler": "1.0.0",
     "dotenv": "18.0.4",
-    "eslint": "10.12.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.13.0",
-    "prisma": "7.10.0",
+    "prisma": "7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.71.0"
+    "typescript-eslint": "^8.74.0"
   },
   "overrides": {
-    "@vercel/cli-config": {
-      "zod": "4.6.7"
-    },
-    "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.5"
+    "cross-spawn": "7.1.2",
+    "effect": "3.22.1",
+    "zod": "4.6.7"
   }
 }

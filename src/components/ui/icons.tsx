@@ -1,0 +1,24 @@
+import type { SVGProps } from "react";
+
+export function AppMark({ className, ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 48 48" aria-hidden="true" {...props}>
+      <path d="M8 10.5c6-2.7 11.3-2.2 16 1.6v26c-4.7-3.8-10-4.3-16-1.6v-26Z" fill="currentColor" opacity=".2" />
+      <path d="M40 10.5c-6-2.7-11.3-2.2-16 1.6v26c4.7-3.8 10-4.3 16-1.6v-26Z" fill="currentColor" opacity=".38" />
+      <path d="M8 10.5c6-2.7 11.3-2.2 16 1.6 4.7-3.8 10-4.3 16-1.6v26c-6-2.7-11.3-2.2-16 1.6-4.7-3.8-10-4.3-16-1.6v-26Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
+      <path d="m27.5 25 3.2 3.2 7-7.4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+    </svg>
+  );
+}
+
+export function MenuIcon(props: SVGProps<SVGSVGElement>) {
+  return <svg fill="none" viewBox="0 0 24 24" aria-hidden="true" {...props}><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>;
+}
+
+export function MoonIcon(props: SVGProps<SVGSVGElement>) {
+  return <svg fill="none" viewBox="0 0 24 24" aria-hidden="true" {...props}><path d="M20 15.2A8.1 8.1 0 0 1 8.8 4a8.1 8.1 0 1 0 11.2 11.2Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.8" /></svg>;
+}
+
+export function UploadIcon(props: SVGProps<SVGSVGElement>) {
+  return <svg fill="none" viewBox="0 0 24 24" aria-hidden="true" {...props}><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>;
+}

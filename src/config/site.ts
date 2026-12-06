@@ -1,6 +1,7 @@
-export const siteConfig = {
-  businessName: "Capt. Bob Cedi's Artworks",
-  productName: "JobSubmit",
+export const site = {
   description:
-    "Submit printing and design requests remotely, stay informed as work progresses, and know when it is ready for pickup.",
-} as const;
+    "A personal learning and examination preparation platform for documents, study notes, examinations, corrections, and revision.",
+  name: "myExamPrep",
+  tagline: "Learn. Practise. Excel.",
+  version: "0.1.0",
+};

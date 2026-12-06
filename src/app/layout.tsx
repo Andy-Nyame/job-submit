@@ -1,61 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
+import type { ReactNode } from "react";
 
-import { siteConfig } from "@/config/site";
-import { themeInitializationScript } from "@/lib/theme";
+import { site } from "@/config/site";
 
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: {
-    default: `${siteConfig.productName} | ${siteConfig.businessName}`,
-    template: `%s | ${siteConfig.productName}`,
-  },
-  description: siteConfig.description,
-  applicationName: siteConfig.productName,
+  applicationName: site.name,
+  description: site.description,
+  manifest: "/manifest.webmanifest",
+  metadataBase: new URL("http://localhost:3000"),
+  title: { default: `${site.name} — ${site.tagline}`, template: `%s · ${site.name}` },
 };
 
 export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
+  colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f7fb" },
-    { media: "(prefers-color-scheme: dark)", color: "#181c23" },
+    { color: "#f7f7f2", media: "(prefers-color-scheme: light)" },
+    { color: "#0d1324", media: "(prefers-color-scheme: dark)" },
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      suppressHydrationWarning
-    >
-      <body>
-        <a
-          href="#main-content"
-          className="fixed left-4 top-4 z-50 -translate-y-24 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-transform focus:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          Skip to content
-        </a>
-        {children}
-        <Script
-          dangerouslySetInnerHTML={{ __html: themeInitializationScript }}
-          id="jobsubmit-theme-initializer"
-          strategy="beforeInteractive"
-        />
-      </body>
+    <html lang="en" suppressHydrationWarning>
+      <body>{children}</body>
     </html>
   );
 }

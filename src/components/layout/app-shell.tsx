@@ -1,74 +1,49 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
+"use client";
 
-import { LogoutButton } from "@/components/auth/logout-button";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+
+import { AppMark, MenuIcon } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import type { ShellNotification } from "@/components/notifications/notification-bell";
-import { NotificationSoundListener } from "@/components/notifications/notification-sound";
-import type { ApplicationPrincipal } from "@/server/auth/provisioning";
 
 import { AppNavigation } from "./app-navigation";
-import { ForegroundRefresh } from "./foreground-refresh";
-
-function AccountActions({
-  mobile = false,
-  showAccountLink,
-}: {
-  mobile?: boolean;
-  showAccountLink: boolean;
-}) {
-  return (
-    <div className="space-y-3">
-      {showAccountLink ? (
-        <Link
-          className="flex min-h-11 w-full items-center justify-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring"
-          href="/app/profile"
-        >
-          My Account
-        </Link>
-      ) : null}
-      <div className={mobile ? "grid grid-cols-[auto_1fr] gap-3" : "flex items-center gap-3"}>
-        <ThemeToggle className="bg-surface-raised" />
-        <LogoutButton className={mobile ? "w-full" : "flex-1"} />
-      </div>
-    </div>
-  );
-}
 
 export function AppShell({
   children,
-  notifications,
-  principal,
-  unreadNotificationCount,
+  displayName,
+  logoutAction,
 }: {
   children: ReactNode;
-  notifications: readonly ShellNotification[];
-  principal: ApplicationPrincipal;
-  unreadNotificationCount: number;
+  displayName: string;
+  logoutAction: () => Promise<void>;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
-      <NotificationSoundListener notifications={notifications} role={principal.role} />
-      <ForegroundRefresh />
-      <AppNavigation
-        desktopActions={
-          <AccountActions
-            showAccountLink={principal.role === "OWNER" || principal.role === "ADMIN"}
-          />
-        }
-        displayName={principal.displayName}
-        email={principal.email}
-        mobileActions={
-          <AccountActions
-            mobile
-            showAccountLink={principal.role === "OWNER" || principal.role === "ADMIN"}
-          />
-        }
-        notifications={notifications}
-        role={principal.role}
-        unreadNotificationCount={unreadNotificationCount}
-      />
-      <div className="min-w-0">{children}</div>
+    <div className="app-frame">
+      <aside className="app-sidebar" data-collapsed={collapsed || undefined}>
+        <div className="sidebar-brand">
+          <Link href="/app" aria-label="myExamPrep overview"><AppMark className="brand-mark" /><span className="brand-name">myExamPrep</span></Link>
+          <button className="sidebar-collapse" onClick={() => setCollapsed((value) => !value)} type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>‹</button>
+        </div>
+        <AppNavigation />
+        <div className="sidebar-foot">
+          <span className="avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>
+          <span className="sidebar-person"><strong>{displayName}</strong><small>Private workspace</small></span>
+        </div>
+      </aside>
+
+      <div className="app-workspace">
+        <header className="app-header">
+          <button className="mobile-menu-button" onClick={() => setMobileOpen((value) => !value)} type="button" aria-expanded={mobileOpen} aria-controls="mobile-navigation"><MenuIcon width="22" height="22" /><span className="sr-only">Open navigation</span></button>
+          <Link className="mobile-brand" href="/app" aria-label="myExamPrep overview"><AppMark /><span>myExamPrep</span></Link>
+          <div className="header-context"><span className="status-dot" />Private study workspace</div>
+          <div className="header-actions"><ThemeToggle /><form action={logoutAction}><button className="text-button" type="submit">Sign out</button></form></div>
+        </header>
+        {mobileOpen ? <div className="mobile-navigation" id="mobile-navigation"><AppNavigation mobile /></div> : null}
+        <main className="page-workspace">{children}</main>
+      </div>
     </div>
   );
 }

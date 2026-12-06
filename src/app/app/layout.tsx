@@ -1,32 +1,16 @@
-import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
-import { getApplicationPrincipal } from "@/server/auth/authorization";
-import { getNotificationShellData } from "@/server/notifications/queries";
+import { AppearanceSync } from "@/components/settings/appearance-sync";
+import { requireOwner } from "@/server/auth/session";
+import { getPreferences } from "@/server/settings/preferences";
 
-export default async function ApplicationLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  const principal = await getApplicationPrincipal();
-  if (!principal) {
-    redirect("/login?next=/app");
-  }
-  if (!principal.access.allowed) {
-    redirect("/access-denied");
-  }
+import { logoutAction } from "./actions";
 
-  const notificationData = await getNotificationShellData(principal);
+export const dynamic = "force-dynamic";
 
-  return (
-    <AppShell
-      notifications={notificationData.notifications}
-      principal={principal}
-      unreadNotificationCount={notificationData.unreadCount}
-    >
-      {children}
-    </AppShell>
-  );
+export default async function ProtectedAppLayout({ children }: { children: ReactNode }) {
+  const owner = await requireOwner();
+  const preferences = await getPreferences(owner.id);
+  return <AppShell displayName={owner.displayName} logoutAction={logoutAction}><AppearanceSync appearance={preferences.appearance} />{children}</AppShell>;
 }
