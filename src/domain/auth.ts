@@ -26,6 +26,47 @@ export function roleForVerifiedIdentity(email: string, emailVerified: boolean) {
 }
 
 export function safeRedirectPath(value: unknown, fallback = "/app") {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return fallback;
-  return value;
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
+  try {
+    const base = new URL("https://myexamprep.local");
+    const redirect = new URL(value, base);
+    return redirect.origin === base.origin ? `${redirect.pathname}${redirect.search}${redirect.hash}` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function safeApplicationOrigin(value: unknown, fallback = "http://127.0.0.1:3000") {
+  if (typeof value !== "string" || !value.trim()) return fallback;
+  try {
+    const url = new URL(value);
+    const isLocal = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    return url.protocol === "https:" || isLocal ? url.origin : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function oauthCallbackUrl(origin: string, next: unknown) {
+  const callback = new URL("/auth/callback", safeApplicationOrigin(origin));
+  callback.searchParams.set("next", safeRedirectPath(next));
+  return callback.toString();
+}
+
+export function oauthCallbackError(searchParams: URLSearchParams) {
+  const error = searchParams.get("error");
+  const errorCode = searchParams.get("error_code");
+  if (!error && !errorCode) return null;
+  return error === "access_denied" || errorCode === "access_denied" ? "oauth-cancelled" : "oauth";
+}
+
+export function validatedOAuthAuthorizeUrl(value: unknown, supabaseOrigin: string) {
+  if (typeof value !== "string") return null;
+  try {
+    const authorizeUrl = new URL(value);
+    const expectedOrigin = new URL(supabaseOrigin).origin;
+    return authorizeUrl.protocol === "https:" && authorizeUrl.origin === expectedOrigin ? authorizeUrl.toString() : null;
+  } catch {
+    return null;
+  }
 }

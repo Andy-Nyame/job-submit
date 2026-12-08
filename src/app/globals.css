@@ -191,6 +191,14 @@ button { color: inherit; }
 .auth-form h2 { margin: 0; font-size: 30px; letter-spacing: -.035em; }
 .auth-form > p { margin: 8px 0 26px; color: var(--muted); }
 .auth-form .button { width: 100%; margin-top: 16px; }
+.google-auth-button { width: 100%; min-height: 46px; margin-top: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 11px; border: 1px solid var(--border); border-radius: 11px; padding: 9px 16px; background: var(--surface); color: var(--text); font-weight: 680; cursor: pointer; }
+.google-auth-button:hover { background: var(--surface-soft); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+.google-auth-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 30%, transparent); outline-offset: 2px; }
+.google-auth-button:disabled { opacity: .52; cursor: not-allowed; }
+.google-auth-button svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--border); }
+.auth-divider span { white-space: nowrap; }
 .privacy-note { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 .auth-form .field + .field { margin-top: 14px; }
 .auth-links { display: flex; justify-content: space-between; gap: 14px; margin-top: 18px; font-size: 13px; }

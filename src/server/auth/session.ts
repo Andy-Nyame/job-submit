@@ -55,13 +55,15 @@ export async function provisionSupabaseUser(user: SupabaseUser) {
     const existingEmail = await transaction.user.findUnique({ where: { email: identity.email } });
     if (existingEmail) {
       if (!identity.emailVerifiedAt) throw new Error("Verify this email before linking the account.");
+      if (existingEmail.supabaseAuthUserId !== identity.authUserId) {
+        throw new Error("Supabase must link this sign-in method to the existing authenticated identity.");
+      }
       return transaction.user.update({
         where: { id: existingEmail.id },
         data: {
           displayName: identity.displayName,
           emailVerifiedAt: identity.emailVerifiedAt,
           role,
-          supabaseAuthUserId: identity.authUserId,
         },
       });
     }

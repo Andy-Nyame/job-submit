@@ -3,7 +3,8 @@
 **Learn. Practise. Excel.**
 
 myExamPrep is a private, multi-user learning and examination-preparation
-platform. Version `0.2.0` implements a source-led workflow:
+platform. Version `0.2.1` implements a source-led workflow and a Google OAuth
+hotfix on top of the Phase 2 foundation:
 
 1. register and verify an account with Supabase Auth;
 2. upload an original educational PDF to private Vercel Blob storage;
@@ -21,7 +22,7 @@ or automatic marking; extracted questions are saved for that later work.
 ## Stack
 
 - Next.js 16 App Router, React 19, strict TypeScript, Tailwind CSS 4
-- Supabase Auth with server-side session validation
+- Supabase Auth with email/password, Google OAuth, and server-side session validation
 - Prisma 7 and Neon PostgreSQL in the isolated `myexamprep` schema
 - private Vercel Blob storage
 - `unpdf` for server-side selectable-text extraction
@@ -94,5 +95,7 @@ local Ollama instance and can take several minutes on a MacBook Air.
   for a later user-isolated offline synchronization layer. No private content or
   credentials are cached by a service worker in this phase.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[docs/DATABASE.md](docs/DATABASE.md) for boundaries and data design.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/DATABASE.md](docs/DATABASE.md), and
+[docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) for boundaries, data design,
+and the provider dashboard configuration checklist.

@@ -1,9 +1,20 @@
 "use server";
 
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 
-import { credentialsSchema, emailSchema, registrationSchema, resetPasswordSchema, safeRedirectPath } from "@/domain/auth";
+import { getSupabasePublicConfiguration } from "@/config/env";
+import {
+  credentialsSchema,
+  emailSchema,
+  oauthCallbackUrl,
+  registrationSchema,
+  resetPasswordSchema,
+  safeApplicationOrigin,
+  safeRedirectPath,
+  validatedOAuthAuthorizeUrl,
+} from "@/domain/auth";
 import { provisionSupabaseUser } from "@/server/auth/session";
 import { createServerSupabaseClient } from "@/server/auth/supabase";
 
@@ -13,12 +24,31 @@ function text(formData: FormData, key: string) {
 }
 
 function appOrigin() {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (configured) {
-    const url = new URL(configured);
-    if (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) return url.origin;
+  return safeApplicationOrigin(process.env.NEXT_PUBLIC_APP_URL);
+}
+
+export async function googleOAuthAction(formData: FormData) {
+  const next = safeRedirectPath(text(formData, "next"));
+  let authorizeUrl: string | null = null;
+
+  try {
+    const { url: supabaseOrigin } = getSupabasePublicConfiguration();
+    const supabase = await createServerSupabaseClient({ requireCookieWrites: true });
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: oauthCallbackUrl(appOrigin(), next),
+        queryParams: { prompt: "select_account" },
+        skipBrowserRedirect: true,
+      },
+    });
+    if (!error) authorizeUrl = validatedOAuthAuthorizeUrl(data.url, supabaseOrigin);
+  } catch {
+    authorizeUrl = null;
   }
-  return "http://127.0.0.1:3000";
+
+  if (!authorizeUrl) redirect(`/login?error=oauth&next=${encodeURIComponent(next)}`);
+  redirect(authorizeUrl);
 }
 
 export async function loginAction(formData: FormData) {
@@ -29,9 +59,13 @@ export async function loginAction(formData: FormData) {
   try {
     const supabase = await createServerSupabaseClient({ requireCookieWrites: true });
     const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-    if (error || !data.user?.email_confirmed_at) {
+    if (error) {
       await supabase.auth.signOut({ scope: "local" });
-      redirect(`/login?error=${data.user && !data.user.email_confirmed_at ? "verify" : "credentials"}&next=${encodeURIComponent(next)}`);
+      redirect(`/login?error=${isAuthRetryableFetchError(error) ? "unavailable" : "credentials"}&next=${encodeURIComponent(next)}`);
+    }
+    if (!data.user?.email_confirmed_at) {
+      await supabase.auth.signOut({ scope: "local" });
+      redirect(`/login?error=${data.user ? "verify" : "credentials"}&next=${encodeURIComponent(next)}`);
     }
     const user = await provisionSupabaseUser(data.user);
     redirect(user.status === "ACTIVE" ? next : "/account-suspended");
@@ -59,7 +93,8 @@ export async function signupAction(formData: FormData) {
         emailRedirectTo: `${appOrigin()}/auth/callback`,
       },
     });
-    if (error || !data.user) redirect("/login?mode=signup&error=signup");
+    if (error) redirect(`/login?mode=signup&error=${isAuthRetryableFetchError(error) ? "unavailable" : "signup"}`);
+    if (!data.user) redirect("/login?mode=signup&error=signup");
     await provisionSupabaseUser(data.user);
     if (!data.session) redirect("/login?status=verify-email");
     redirect("/app");
@@ -74,9 +109,10 @@ export async function requestPasswordRecoveryAction(formData: FormData) {
   if (!parsed.success) redirect("/forgot-password?error=invalid");
   try {
     const supabase = await createServerSupabaseClient({ requireCookieWrites: true });
-    await supabase.auth.resetPasswordForEmail(parsed.data, {
+    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
       redirectTo: `${appOrigin()}/auth/callback?next=/reset-password`,
     });
+    if (error) redirect(`/forgot-password?error=${isAuthRetryableFetchError(error) ? "unavailable" : "request"}`);
     redirect("/forgot-password?status=sent");
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -93,7 +129,7 @@ export async function resetPasswordAction(formData: FormData) {
   try {
     const supabase = await createServerSupabaseClient({ requireCookieWrites: true });
     const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-    if (error) redirect("/reset-password?error=session");
+    if (error) redirect(`/reset-password?error=${isAuthRetryableFetchError(error) ? "unavailable" : "session"}`);
     redirect("/login?status=password-updated");
   } catch (error) {
     if (isRedirectError(error)) throw error;
