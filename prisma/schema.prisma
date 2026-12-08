@@ -13,6 +13,16 @@ enum Appearance {
   DARK
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
 enum ExaminationMode {
   TIMED
   UNTIMED
@@ -33,6 +43,15 @@ enum DocumentStatus {
   QUEUED
   PROCESSING
   READY
+  FAILED
+}
+
+enum PageExtractionStatus {
+  EXTRACTED
+  EMPTY
+  IMAGE_ONLY
+  NEEDS_REVIEW
+  MANUALLY_CORRECTED
   FAILED
 }
 
@@ -84,7 +103,10 @@ enum ProcessingStatus {
 }
 
 enum ProcessingJobType {
+  DOCUMENT_PIPELINE
   PDF_EXTRACTION
+  STRUCTURE_ANALYSIS
+  TOPIC_ANALYSIS
   NOTE_GENERATION
   EXAM_RECONSTRUCTION
   PRACTICE_GENERATION
@@ -94,27 +116,70 @@ enum ProcessingJobType {
 enum ContentOrigin {
   ORIGINAL
   AI_GENERATED
+  AI_SUPPLEMENTARY
+  MANUAL_IMPORT
   USER_EDITED
 }
 
-model User {
-  id          String   @id @default(uuid()) @db.Uuid
-  ownerKey    String   @unique @db.VarChar(100)
-  email       String?  @db.VarChar(320)
-  displayName String   @default("Student") @db.VarChar(120)
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+enum CoverageStatus {
+  COVERED
+  PARTIAL
+  MISSING
+  NEEDS_REVIEW
+}
 
-  preference          UserPreference?
-  documents           UploadedDocument[]
-  subjects            Subject[]
-  highlights          Highlight[]
-  bookmarks           Bookmark[]
-  readingProgress     ReadingProgress[]
-  examinationAttempts ExaminationAttempt[]
-  studyProgress       StudyProgress[]
-  processingJobs      DocumentProcessingJob[]
-  aiProcessingJobs    AiProcessingJob[]
+model User {
+  id                 String        @id @default(uuid()) @db.Uuid
+  supabaseAuthUserId String        @unique @db.Uuid
+  email              String        @unique @db.VarChar(320)
+  emailVerifiedAt    DateTime?     @db.Timestamptz(3)
+  displayName        String        @default("Student") @db.VarChar(120)
+  role               UserRole      @default(USER)
+  status             AccountStatus @default(ACTIVE)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  preference             UserPreference?
+  documents              UploadedDocument[]
+  subjects               Subject[]
+  highlights             Highlight[]
+  bookmarks              Bookmark[]
+  readingProgress        ReadingProgress[]
+  examinationAttempts    ExaminationAttempt[]
+  studyProgress          StudyProgress[]
+  processingJobs         DocumentProcessingJob[]
+  aiProcessingJobs       AiProcessingJob[]
+  studyPacks             SubjectStudyPack[]
+  ownedStudyNotes        StudyNote[]
+  noteProgress           NoteReadingProgress[]
+  personalNotes          PersonalNote[]
+  adminAuditEvents       AdminAuditLog[]         @relation("AdminAuditActor")
+  examinationDefinitions ExaminationDefinition[]
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String   @db.Uuid
+  action      String   @db.VarChar(160)
+  targetType  String   @db.VarChar(120)
+  targetId    String?  @db.VarChar(160)
+  purpose     String   @db.VarChar(500)
+  metadata    Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  actor User @relation("AdminAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+}
+
+model PlatformSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique @db.VarChar(160)
+  value     Json
+  updatedBy String?  @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model UserPreference {
@@ -123,9 +188,10 @@ model UserPreference {
   appearance                Appearance      @default(SYSTEM)
   defaultExaminationMode    ExaminationMode @default(UNTIMED)
   defaultExaminationMinutes Int             @default(60)
+  studyFontScale            Int             @default(100)
   ollamaEndpoint            String          @default("http://127.0.0.1:11434") @db.VarChar(500)
   ollamaModel               String          @default("qwen3:4b") @db.VarChar(160)
-  ollamaTimeoutMs           Int             @default(10000)
+  ollamaTimeoutMs           Int             @default(300000)
   createdAt                 DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime        @updatedAt @db.Timestamptz(3)
 
@@ -144,9 +210,42 @@ model Subject {
   documents     UploadedDocument[]
   examinations  ExaminationDefinition[]
   studyProgress StudyProgress[]
+  studyPacks    SubjectStudyPack[]
+  studyNotes    StudyNote[]
 
   @@unique([userId, slug])
   @@index([userId, name])
+}
+
+model SubjectStudyPack {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  subjectId   String   @db.Uuid
+  title       String   @db.VarChar(240)
+  description String?  @db.VarChar(1000)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  documents StudyPackDocument[]
+  notes     StudyNote[]
+
+  @@unique([userId, subjectId, title])
+  @@index([userId, updatedAt(sort: Desc)])
+}
+
+model StudyPackDocument {
+  packId     String   @db.Uuid
+  documentId String   @db.Uuid
+  addedAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  pack     SubjectStudyPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+  document UploadedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([packId, documentId])
+  @@index([documentId])
 }
 
 model DocumentCategory {
@@ -192,6 +291,8 @@ model UploadedDocument {
   studyProgress      StudyProgress[]
   processingJobs     DocumentProcessingJob[]
   generationMetadata ContentGenerationMetadata[]
+  studyPackLinks     StudyPackDocument[]
+  extractionWarnings DocumentExtractionWarning[]
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, status])
@@ -199,13 +300,19 @@ model UploadedDocument {
 }
 
 model DocumentPage {
-  id         String   @id @default(uuid()) @db.Uuid
-  documentId String   @db.Uuid
-  pageNumber Int
-  plainText  String?
-  layoutData Json?
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  id                       String               @id @default(uuid()) @db.Uuid
+  documentId               String               @db.Uuid
+  pageNumber               Int
+  plainText                String?
+  correctedText            String?
+  extractionStatus         PageExtractionStatus @default(EXTRACTED)
+  textChecksum             String?              @db.VarChar(128)
+  hasImages                Boolean              @default(false)
+  imageCoverageBasisPoints Int                  @default(0)
+  invisibleTextLength      Int                  @default(0)
+  layoutData               Json?
+  createdAt                DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime             @updatedAt @db.Timestamptz(3)
 
   document         UploadedDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
   sourceReferences SourceReference[]
@@ -213,6 +320,21 @@ model DocumentPage {
   bookmarks        Bookmark[]
 
   @@unique([documentId, pageNumber])
+}
+
+model DocumentExtractionWarning {
+  id         String    @id @default(uuid()) @db.Uuid
+  documentId String    @db.Uuid
+  pageNumber Int?
+  code       String    @db.VarChar(100)
+  message    String    @db.VarChar(1000)
+  detail     Json?
+  resolvedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  document UploadedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, pageNumber])
 }
 
 model ExtractedContent {
@@ -233,7 +355,10 @@ model ExtractedContent {
 
 model StudyNote {
   id          String        @id @default(uuid()) @db.Uuid
-  documentId  String        @db.Uuid
+  userId      String        @db.Uuid
+  documentId  String?       @db.Uuid
+  subjectId   String?       @db.Uuid
+  packId      String?       @db.Uuid
   version     Int
   title       String        @db.VarChar(240)
   status      ContentStatus @default(DRAFT)
@@ -243,12 +368,22 @@ model StudyNote {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
-  document     UploadedDocument        @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  chapters     NoteChapter[]
-  references   SourceReference[]
-  examinations ExaminationDefinition[]
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document        UploadedDocument?       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  subject         Subject?                @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  pack            SubjectStudyPack?       @relation(fields: [packId], references: [id], onDelete: SetNull)
+  chapters        NoteChapter[]
+  references      SourceReference[]
+  examinations    ExaminationDefinition[]
+  readingProgress NoteReadingProgress[]
+  highlights      Highlight[]
+  bookmarks       Bookmark[]
+  personalNotes   PersonalNote[]
+  coverage        QuestionNoteCoverage[]
 
   @@unique([documentId, version])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@index([packId, version])
   @@index([documentId, status])
 }
 
@@ -261,8 +396,9 @@ model NoteChapter {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  note     StudyNote     @relation(fields: [noteId], references: [id], onDelete: Cascade)
-  sections NoteSection[]
+  note            StudyNote             @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  sections        NoteSection[]
+  readingProgress NoteReadingProgress[]
 
   @@unique([noteId, position])
 }
@@ -278,12 +414,15 @@ model NoteSection {
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
-  chapter       NoteChapter       @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  parentSection NoteSection?      @relation("SectionTree", fields: [parentSectionId], references: [id], onDelete: Cascade)
-  childSections NoteSection[]     @relation("SectionTree")
-  references    SourceReference[]
-  highlights    Highlight[]
-  bookmarks     Bookmark[]
+  chapter          NoteChapter            @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  parentSection    NoteSection?           @relation("SectionTree", fields: [parentSectionId], references: [id], onDelete: Cascade)
+  childSections    NoteSection[]          @relation("SectionTree")
+  references       SourceReference[]
+  highlights       Highlight[]
+  bookmarks        Bookmark[]
+  readingProgress  NoteReadingProgress[]
+  personalNotes    PersonalNote[]
+  questionCoverage QuestionNoteCoverage[]
 
   @@unique([chapterId, position])
   @@index([parentSectionId])
@@ -309,7 +448,8 @@ model SourceReference {
 model Highlight {
   id           String   @id @default(uuid()) @db.Uuid
   userId       String   @db.Uuid
-  documentId   String   @db.Uuid
+  documentId   String?  @db.Uuid
+  noteId       String?  @db.Uuid
   pageId       String?  @db.Uuid
   sectionId    String?  @db.Uuid
   selectedText String
@@ -318,29 +458,71 @@ model Highlight {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  document UploadedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  page     DocumentPage?    @relation(fields: [pageId], references: [id], onDelete: SetNull)
-  section  NoteSection?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  UploadedDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  studyNote StudyNote?        @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  page      DocumentPage?     @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  section   NoteSection?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
 
   @@index([userId, documentId])
+  @@index([userId, noteId])
 }
 
 model Bookmark {
   id         String   @id @default(uuid()) @db.Uuid
   userId     String   @db.Uuid
-  documentId String   @db.Uuid
+  documentId String?  @db.Uuid
+  noteId     String?  @db.Uuid
   pageId     String?  @db.Uuid
   sectionId  String?  @db.Uuid
   label      String?  @db.VarChar(240)
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  document UploadedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  page     DocumentPage?    @relation(fields: [pageId], references: [id], onDelete: SetNull)
-  section  NoteSection?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  UploadedDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  studyNote StudyNote?        @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  page      DocumentPage?     @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  section   NoteSection?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
 
   @@index([userId, documentId])
+  @@index([userId, noteId])
+}
+
+model NoteReadingProgress {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @db.Uuid
+  noteId              String   @db.Uuid
+  lastChapterId       String?  @db.Uuid
+  lastSectionId       String?  @db.Uuid
+  completedChapterIds Json     @default("[]")
+  progressBasisPoints Int      @default(0)
+  lastReadAt          DateTime @default(now()) @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note        StudyNote    @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  lastChapter NoteChapter? @relation(fields: [lastChapterId], references: [id], onDelete: SetNull)
+  lastSection NoteSection? @relation(fields: [lastSectionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, noteId])
+  @@index([userId, lastReadAt(sort: Desc)])
+}
+
+model PersonalNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  noteId    String   @db.Uuid
+  sectionId String?  @db.Uuid
+  content   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyNote StudyNote    @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  section   NoteSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, noteId])
 }
 
 model ReadingProgress {
@@ -361,23 +543,27 @@ model ReadingProgress {
 }
 
 model ExaminationDefinition {
-  id              String            @id @default(uuid()) @db.Uuid
-  documentId      String?           @db.Uuid
-  noteId          String?           @db.Uuid
-  subjectId       String?           @db.Uuid
-  stableKey       String            @db.VarChar(100)
-  version         Int
-  title           String            @db.VarChar(240)
-  format          ExaminationFormat
-  mode            ExaminationMode
-  durationMinutes Int?
-  instructions    String?
-  status          ContentStatus     @default(DRAFT)
-  origin          ContentOrigin     @default(ORIGINAL)
-  totalMarks      Decimal?          @db.Decimal(8, 2)
-  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  id                   String            @id @default(uuid()) @db.Uuid
+  userId               String            @db.Uuid
+  documentId           String?           @db.Uuid
+  noteId               String?           @db.Uuid
+  subjectId            String?           @db.Uuid
+  stableKey            String            @db.VarChar(100)
+  version              Int
+  title                String            @db.VarChar(240)
+  format               ExaminationFormat
+  mode                 ExaminationMode
+  durationMinutes      Int?
+  instructions         String?
+  status               ContentStatus     @default(DRAFT)
+  origin               ContentOrigin     @default(ORIGINAL)
+  totalMarks           Decimal?          @db.Decimal(8, 2)
+  sourcePageStart      Int?
+  extractionConfidence Int?
+  createdAt            DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
 
+  user               User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   document           UploadedDocument?           @relation(fields: [documentId], references: [id], onDelete: SetNull)
   note               StudyNote?                  @relation(fields: [noteId], references: [id], onDelete: SetNull)
   subject            Subject?                    @relation(fields: [subjectId], references: [id], onDelete: SetNull)
@@ -390,6 +576,7 @@ model ExaminationDefinition {
   @@unique([stableKey, version])
   @@index([documentId])
   @@index([subjectId])
+  @@index([userId, updatedAt(sort: Desc)])
 }
 
 model ExaminationSection {
@@ -409,27 +596,48 @@ model ExaminationSection {
 }
 
 model Question {
-  id               String       @id @default(uuid()) @db.Uuid
-  sectionId        String       @db.Uuid
-  parentQuestionId String?      @db.Uuid
-  numberLabel      String       @db.VarChar(80)
-  type             QuestionType
-  prompt           String
-  sharedMaterial   Json?
-  availableMarks   Decimal?     @db.Decimal(8, 2)
-  position         Int
-  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  id                   String       @id @default(uuid()) @db.Uuid
+  sectionId            String       @db.Uuid
+  parentQuestionId     String?      @db.Uuid
+  numberLabel          String       @db.VarChar(80)
+  type                 QuestionType
+  prompt               String
+  sharedMaterial       Json?
+  availableMarks       Decimal?     @db.Decimal(8, 2)
+  position             Int
+  sourcePageNumber     Int?
+  sourceText           String?
+  extractionConfidence Int?
+  createdAt            DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime     @updatedAt @db.Timestamptz(3)
 
-  section        ExaminationSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  parentQuestion Question?          @relation("QuestionTree", fields: [parentQuestionId], references: [id], onDelete: Cascade)
-  childQuestions Question[]         @relation("QuestionTree")
+  section        ExaminationSection     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  parentQuestion Question?              @relation("QuestionTree", fields: [parentQuestionId], references: [id], onDelete: Cascade)
+  childQuestions Question[]             @relation("QuestionTree")
   options        QuestionOption[]
   answers        StudentAnswer[]
   feedback       QuestionFeedback[]
+  noteCoverage   QuestionNoteCoverage[]
 
   @@unique([sectionId, position])
   @@index([parentQuestionId])
+}
+
+model QuestionNoteCoverage {
+  questionId  String         @db.Uuid
+  noteId      String         @db.Uuid
+  sectionId   String?        @db.Uuid
+  status      CoverageStatus @default(NEEDS_REVIEW)
+  explanation String?        @db.VarChar(1000)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  question Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  note     StudyNote    @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  section  NoteSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@id([questionId, noteId])
+  @@index([noteId, status])
 }
 
 model QuestionOption {
@@ -566,25 +774,33 @@ model StudyProgress {
 }
 
 model DocumentProcessingJob {
-  id            String            @id @default(uuid()) @db.Uuid
-  userId        String            @db.Uuid
-  documentId    String            @db.Uuid
-  type          ProcessingJobType
-  status        ProcessingStatus  @default(PENDING)
-  progress      Int               @default(0)
-  currentStage  String?           @db.VarChar(200)
-  attempts      Int               @default(0)
-  inputChecksum String?           @db.VarChar(128)
-  startedAt     DateTime?         @db.Timestamptz(3)
-  finishedAt    DateTime?         @db.Timestamptz(3)
-  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+  id                String            @id @default(uuid()) @db.Uuid
+  userId            String            @db.Uuid
+  documentId        String            @db.Uuid
+  type              ProcessingJobType
+  status            ProcessingStatus  @default(PENDING)
+  progress          Int               @default(0)
+  completedUnits    Int               @default(0)
+  totalUnits        Int?
+  currentStage      String?           @db.VarChar(200)
+  attempts          Int               @default(0)
+  inputChecksum     String?           @db.VarChar(128)
+  idempotencyKey    String            @db.VarChar(200)
+  checkpoint        Json?
+  cancelRequestedAt DateTime?         @db.Timestamptz(3)
+  heartbeatAt       DateTime?         @db.Timestamptz(3)
+  retryAt           DateTime?         @db.Timestamptz(3)
+  startedAt         DateTime?         @db.Timestamptz(3)
+  finishedAt        DateTime?         @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
 
   user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   document UploadedDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
   aiJobs   AiProcessingJob[]
   errors   ProcessingError[]
 
+  @@unique([userId, idempotencyKey])
   @@index([status, createdAt])
   @@index([userId, documentId])
 }

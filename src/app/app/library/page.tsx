@@ -4,7 +4,7 @@ import Link from "next/link";
 import { UploadDocumentForm } from "@/components/library/upload-document-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isDocumentStorageConfigured } from "@/config/env";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { listDocuments } from "@/server/documents/documents";
 
 export const metadata: Metadata = { title: "My Library" };
@@ -16,7 +16,7 @@ function formatBytes(value: bigint | null) {
 }
 
 export default async function LibraryPage() {
-  const owner = await requireOwner();
+  const owner = await requireUser();
   const documents = await listDocuments(owner.id);
   return (
     <>

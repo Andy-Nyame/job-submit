@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import Link from "next/link";
 
 import { AppMark } from "@/components/ui/icons";
 import { isAuthenticationConfigured } from "@/config/env";
-import { readOwnerSession } from "@/server/auth/session";
 
-import { loginAction } from "./actions";
+import { loginAction, signupAction } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) {
-  if (await readOwnerSession()) redirect("/app");
-  const { error } = await searchParams;
-  const configured = isAuthenticationConfigured();
+const errors: Record<string, string> = {
+  credentials: "The email or password is incorrect.",
+  invalid: "Check the highlighted details and try again.",
+  signup: "Registration could not be completed. The account may already exist.",
+  unavailable: "Authentication is currently unavailable. Check the Supabase configuration and try again.",
+  verify: "Verify your email address before signing in.",
+};
 
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; mode?: string; next?: string; status?: string }> }) {
+  const { error, mode, next, status } = await searchParams;
+  const signup = mode === "signup";
+  const configured = isAuthenticationConfigured();
   return (
     <main className="auth-page">
       <section className="auth-intro">
@@ -25,25 +27,29 @@ export default async function LoginPage({
         <div className="auth-copy">
           <p className="auth-tagline">Learn. Practise. Excel.</p>
           <h1>Your focused space for exam preparation.</h1>
-          <p>Keep study materials private, build durable notes, practise thoughtfully, and learn from every result.</p>
+          <p>Turn your own study materials into grounded lessons while keeping every document and result private.</p>
         </div>
       </section>
-      <section className="auth-panel" aria-labelledby="sign-in-title">
-        <form action={loginAction} className="auth-form">
-          <p className="eyebrow">Private access</p>
-          <h2 id="sign-in-title">Welcome back</h2>
-          <p>Enter the owner access key configured for this local installation.</p>
-          {!configured ? (
-            <div className="form-message">Authentication is not configured. Add the two MYEXAMPREP owner variables shown in .env.example, then restart the app.</div>
-          ) : null}
-          {error === "invalid" ? <div className="form-message">That access key is not valid.</div> : null}
-          {error === "configuration" ? <div className="form-message">Owner authentication is unavailable. Check the server configuration.</div> : null}
-          <div className="field" style={{ marginTop: 18 }}>
-            <label htmlFor="accessKey">Owner access key</label>
-            <input autoComplete="current-password" className="input" disabled={!configured} id="accessKey" minLength={12} name="accessKey" required type="password" />
+      <section className="auth-panel" aria-labelledby="auth-title">
+        <form action={signup ? signupAction : loginAction} className="auth-form">
+          <p className="eyebrow">{signup ? "Create account" : "Student sign in"}</p>
+          <h2 id="auth-title">{signup ? "Start studying" : "Welcome back"}</h2>
+          <p>{signup ? "Register with email and verify it before opening your private workspace." : "Use your verified email and password."}</p>
+          {!configured ? <div className="form-message">Supabase Auth is not configured on this installation.</div> : null}
+          {error && errors[error] ? <div className="form-message">{errors[error]}</div> : null}
+          {status === "verify-email" ? <div className="form-message form-success">Check your inbox and verify your email before signing in.</div> : null}
+          {status === "password-updated" ? <div className="form-message form-success">Password updated. Sign in with your new password.</div> : null}
+          {status === "signed-out" ? <div className="form-message form-success">You have been signed out.</div> : null}
+          {signup ? <div className="field"><label htmlFor="displayName">Display name</label><input className="input" id="displayName" name="displayName" autoComplete="name" minLength={2} maxLength={120} required /></div> : null}
+          <div className="field"><label htmlFor="email">Email address</label><input className="input" id="email" name="email" type="email" autoComplete="email" required /></div>
+          <div className="field"><label htmlFor="password">Password</label><input className="input" id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={8} required /></div>
+          <input type="hidden" name="next" value={next ?? "/app"} />
+          <button className="button" disabled={!configured} type="submit">{signup ? "Create account" : "Sign in"}</button>
+          <div className="auth-links">
+            <Link className="link" href={signup ? "/login" : "/login?mode=signup"}>{signup ? "Already registered? Sign in" : "New here? Create an account"}</Link>
+            {!signup ? <Link className="link" href="/forgot-password">Forgot password?</Link> : null}
           </div>
-          <button className="button" disabled={!configured} type="submit">Enter my study space</button>
-          <p className="privacy-note">No public registration is enabled. Your session is stored in a secure, HTTP-only cookie and all study records are scoped to your owner identity.</p>
+          <p className="privacy-note">Sessions are managed by Supabase Auth. Passwords are never stored by myExamPrep.</p>
         </form>
       </section>
     </main>

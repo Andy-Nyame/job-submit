@@ -1,6 +1,6 @@
 {
   "name": "my-exam-prep",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A private learning and examination preparation platform.",
   "engines": {
@@ -8,11 +8,18 @@
   },
   "scripts": {
     "dev": "next dev",
+    "worker": "node --conditions react-server --env-file=.env.local --import tsx src/server/processing/worker-cli.ts",
+    "verify:isolation": "node --conditions react-server --env-file=.env.local --import tsx scripts/verify-isolation.ts",
+    "acceptance:pdf": "node --conditions react-server --env-file=.env.local --import tsx scripts/acceptance-pdf.ts",
+    "acceptance:scanned-pdf": "node --conditions react-server --env-file=.env.local --import tsx scripts/acceptance-scanned-pdf.ts",
+    "acceptance:study-pack": "node --conditions react-server --env-file=.env.local --import tsx scripts/acceptance-study-pack.ts",
+    "acceptance:manual-import": "node --conditions react-server --env-file=.env.local --import tsx scripts/acceptance-manual-import.ts",
+    "acceptance:ai-offline": "node --conditions react-server --env-file=.env.local --import tsx scripts/acceptance-ai-offline.ts",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/config/*.test.ts src/domain/*.test.ts src/server/ai/*.test.ts",
+    "test": "node --import tsx --test src/config/*.test.ts src/domain/*.test.ts src/server/**/*.test.ts",
     "check": "npm run lint && npm run typecheck && npm test",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
@@ -24,12 +31,16 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.117.3",
     "@vercel/blob": "2.9.0",
     "next": "16.5.0",
     "pg": "8.23.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "unpdf": "2.2.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

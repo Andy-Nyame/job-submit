@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { site } from "@/config/site";
 import { isDocumentStorageConfigured } from "@/config/env";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { checkUserOllama } from "@/server/ai/status";
 import { getPreferences } from "@/server/settings/preferences";
 
@@ -11,12 +11,12 @@ import { updateSettingsAction } from "./actions";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {
-  const owner = await requireOwner();
+  const owner = await requireUser();
   const preferences = await getPreferences(owner.id);
   const [query, ai] = await Promise.all([searchParams, checkUserOllama(owner.id)]);
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">Workspace preferences</p><h1>Settings</h1><p>These settings are persisted for your private owner identity. AI provider details remain server-side.</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">Workspace preferences</p><h1>Settings</h1><p>These settings are persisted for your authenticated account. AI provider details remain server-side.</p></div></div>
       {query.saved ? <div className="form-message form-success" style={{ marginBottom: 18 }}>Settings saved.</div> : null}
       {query.error ? <div className="form-message" style={{ marginBottom: 18 }}>{query.error}</div> : null}
       <form action={updateSettingsAction}>
@@ -35,7 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div className="form-grid">
             <div className="field full"><label htmlFor="ollamaEndpoint">Ollama endpoint</label><input className="input" defaultValue={preferences.ollamaEndpoint} id="ollamaEndpoint" maxLength={500} name="ollamaEndpoint" required type="url" /><small>A cloud-hosted app normally cannot reach a Mac&apos;s 127.0.0.1 endpoint.</small></div>
             <div className="field"><label htmlFor="ollamaModel">Model identifier</label><input className="input" defaultValue={preferences.ollamaModel} id="ollamaModel" maxLength={160} name="ollamaModel" required /></div>
-            <div className="field"><label htmlFor="ollamaTimeoutMs">Connection timeout (milliseconds)</label><input className="input" defaultValue={preferences.ollamaTimeoutMs} id="ollamaTimeoutMs" max={120000} min={1000} name="ollamaTimeoutMs" required step={1000} type="number" /></div>
+            <div className="field"><label htmlFor="ollamaTimeoutMs">Generation timeout (milliseconds)</label><input className="input" defaultValue={preferences.ollamaTimeoutMs} id="ollamaTimeoutMs" max={600000} min={10000} name="ollamaTimeoutMs" required step={1000} type="number" /></div>
           </div>
           <div className="status-row"><strong>Provider status</strong><span>{ai.message}</span></div>
           <div className="status-row"><strong>Configured model</strong><span>{ai.model} · {ai.modelAvailable ? "available" : "not available"}</span></div>
@@ -45,7 +45,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <h2>System status</h2><p>Infrastructure status is reported honestly; unavailable services do not become simulated successes.</p>
           <div className="status-row"><strong>Private document storage</strong><span>{isDocumentStorageConfigured() ? "Configured with Vercel Blob" : "Not configured"}</span></div>
           <div className="status-row"><strong>Application version</strong><span>{site.version}</span></div>
-          <div className="status-row"><strong>Reserved for later</strong><span>Public registration, OCR, generation, full exams, written marking</span></div>
+          <div className="status-row"><strong>OCR</strong><span>Unavailable — scanned pages require manual correction</span></div>
+          <div className="status-row"><strong>Reserved for later</strong><span>Full examination execution and written-answer marking</span></div>
         </section>
         <div className="form-actions"><button className="button" type="submit">Save settings</button></div>
       </form>

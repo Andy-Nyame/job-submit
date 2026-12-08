@@ -7,15 +7,15 @@ import {
   documentStoragePath,
   validateDocumentUpload,
 } from "@/domain/documents";
-import { requireOwnerForApi } from "@/server/auth/session";
+import { requireUserForApi } from "@/server/auth/session";
 import { registerDocumentUpload } from "@/server/documents/documents";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const owner = await requireOwnerForApi();
-  if (!owner) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  const user = await requireUserForApi();
+  if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   try {
     const body = (await request.json()) as HandleUploadBody;
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
         if (pathname !== documentStoragePath(input.documentId)) {
           throw new Error("Invalid private upload path.");
         }
-        await registerDocumentUpload(owner.id, input);
+        await registerDocumentUpload(user.id, input);
         return {
           addRandomSuffix: false,
           allowedContentTypes: [PDF_MIME_TYPE],

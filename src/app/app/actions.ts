@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 
-import { clearOwnerSession } from "@/server/auth/session";
+import { createServerSupabaseClient } from "@/server/auth/supabase";
 
 export async function logoutAction() {
-  await clearOwnerSession();
-  redirect("/login");
+  const supabase = await createServerSupabaseClient({ requireCookieWrites: true });
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login?status=signed-out");
 }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 
 function text(formData: FormData, name: string, maximum: number) {
@@ -15,7 +15,7 @@ function text(formData: FormData, name: string, maximum: number) {
 }
 
 export async function updateSettingsAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireUser();
   try {
     const displayName = text(formData, "displayName", 120);
     const appearance = text(formData, "appearance", 10);
@@ -27,7 +27,7 @@ export async function updateSettingsAction(formData: FormData) {
     if (!(["DARK", "LIGHT", "SYSTEM"] as string[]).includes(appearance)) throw new Error("Appearance is invalid.");
     if (!(["TIMED", "UNTIMED"] as string[]).includes(mode)) throw new Error("Default examination mode is invalid.");
     if (!Number.isInteger(minutes) || minutes < 5 || minutes > 600) throw new Error("Duration must be between 5 and 600 minutes.");
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) throw new Error("Timeout must be between 1 and 120 seconds.");
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 10_000 || timeoutMs > 600_000) throw new Error("Timeout must be between 10 and 600 seconds.");
     if (!(["http:", "https:"] as string[]).includes(endpoint.protocol)) throw new Error("Ollama endpoint must use HTTP or HTTPS.");
 
     await prisma.$transaction([

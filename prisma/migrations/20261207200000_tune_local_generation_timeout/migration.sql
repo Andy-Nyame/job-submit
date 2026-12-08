@@ -1,0 +1,1 @@
+ALTER TABLE "UserPreference" ALTER COLUMN "ollamaTimeoutMs" SET DEFAULT 300000;

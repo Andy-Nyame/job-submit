@@ -1,6 +1,6 @@
 import { get } from "@vercel/blob";
 
-import { requireOwnerForApi } from "@/server/auth/session";
+import { requireUserForApi } from "@/server/auth/session";
 import { prisma } from "@/server/db/prisma";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +10,11 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ documentId: string }> },
 ) {
-  const owner = await requireOwnerForApi();
-  if (!owner) return new Response("Not found", { status: 404 });
+  const user = await requireUserForApi();
+  if (!user) return new Response("Not found", { status: 404 });
   const { documentId } = await context.params;
   const document = await prisma.uploadedDocument.findFirst({
-    where: { id: documentId, userId: owner.id },
+    where: { id: documentId, userId: user.id },
     select: { mimeType: true, originalFilename: true, storagePath: true },
   });
   if (!document) return new Response("Not found", { status: 404 });

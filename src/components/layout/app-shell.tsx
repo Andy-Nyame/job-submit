@@ -11,10 +11,12 @@ import { AppNavigation } from "./app-navigation";
 export function AppShell({
   children,
   displayName,
+  isAdmin,
   logoutAction,
 }: {
   children: ReactNode;
   displayName: string;
+  isAdmin: boolean;
   logoutAction: () => Promise<void>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -27,10 +29,10 @@ export function AppShell({
           <Link href="/app" aria-label="myExamPrep overview"><AppMark className="brand-mark" /><span className="brand-name">myExamPrep</span></Link>
           <button className="sidebar-collapse" onClick={() => setCollapsed((value) => !value)} type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>‹</button>
         </div>
-        <AppNavigation />
+        <AppNavigation isAdmin={isAdmin} />
         <div className="sidebar-foot">
           <span className="avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>
-          <span className="sidebar-person"><strong>{displayName}</strong><small>Private workspace</small></span>
+          <span className="sidebar-person"><strong>{displayName}</strong><small>{isAdmin ? "Administrator · student" : "Private student workspace"}</small></span>
         </div>
       </aside>
 
@@ -41,7 +43,7 @@ export function AppShell({
           <div className="header-context"><span className="status-dot" />Private study workspace</div>
           <div className="header-actions"><ThemeToggle /><form action={logoutAction}><button className="text-button" type="submit">Sign out</button></form></div>
         </header>
-        {mobileOpen ? <div className="mobile-navigation" id="mobile-navigation"><AppNavigation mobile /></div> : null}
+        {mobileOpen ? <div className="mobile-navigation" id="mobile-navigation"><AppNavigation isAdmin={isAdmin} mobile /></div> : null}
         <main className="page-workspace">{children}</main>
       </div>
     </div>

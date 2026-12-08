@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 
-import { requireOwnerForApi } from "@/server/auth/session";
+import { requireUserForApi } from "@/server/auth/session";
 import { completeDocumentUpload } from "@/server/documents/documents";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const owner = await requireOwnerForApi();
-  if (!owner) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  const user = await requireUserForApi();
+  if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   try {
     const body = (await request.json()) as unknown;
@@ -20,8 +20,8 @@ export async function POST(request: Request) {
     if (typeof documentId !== "string" || typeof pathname !== "string") {
       throw new Error("Invalid upload completion request.");
     }
-    await completeDocumentUpload({ documentId, pathname, userId: owner.id });
-    return NextResponse.json({ completed: true });
+    const job = await completeDocumentUpload({ documentId, pathname, userId: user.id });
+    return NextResponse.json({ completed: true, jobId: job.id });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The private upload could not be finalized.";
     return NextResponse.json({ error: message }, { status: 400 });

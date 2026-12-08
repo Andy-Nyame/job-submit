@@ -2,73 +2,97 @@
 
 **Learn. Practise. Excel.**
 
-myExamPrep is a private learning and examination preparation platform. Version
-`0.1.0` establishes the foundation for a source-led workflow:
+myExamPrep is a private, multi-user learning and examination-preparation
+platform. Version `0.2.0` implements a source-led workflow:
 
-1. store an original educational PDF privately;
-2. extract and structure its content in bounded processing jobs;
-3. create traceable study notes;
-4. prepare an original or generated examination without flattening written questions;
-5. retain attempts, marking versions, feedback, results, and learning progress.
+1. register and verify an account with Supabase Auth;
+2. upload an original educational PDF to private Vercel Blob storage;
+3. extract selectable text and preserve page-level warnings and references;
+4. identify examination questions and educational topics;
+5. generate versioned, source-linked lessons with the existing local
+   `qwen3:4b` Ollama model;
+6. study, search, correct, bookmark, highlight, and track explicit reading
+   progress inside the application.
 
-Phase 1 implements the application shell, owner authentication, settings,
-private PDF registration/storage/access/deletion, the study workspace, data
-contracts, persistence schema, and Ollama availability checks. It does **not**
-claim to extract PDFs, generate notes, run full examinations, or mark written
-answers. Those capabilities are intentionally reserved for later phases.
+Manual note and question import remains available when a PDF is scanned or the
+local model is offline. Phase 2 does not implement the full examination runner
+or automatic marking; extracted questions are saved for that later work.
 
 ## Stack
 
-- Next.js 16 App Router and React 19
-- strict TypeScript and Tailwind CSS 4
-- Prisma 7 with Neon PostgreSQL
+- Next.js 16 App Router, React 19, strict TypeScript, Tailwind CSS 4
+- Supabase Auth with server-side session validation
+- Prisma 7 and Neon PostgreSQL in the isolated `myexamprep` schema
 - private Vercel Blob storage
-- server-only local Ollama provider foundation (`qwen3:4b` by default)
-- Node's built-in test runner and ESLint
-
-The app uses npm, as indicated by `package-lock.json`.
+- `unpdf` for server-side selectable-text extraction
+- local Ollama provider (`qwen3:4b` by default)
+- Node test runner and ESLint
 
 ## Local setup
 
-Requirements: Node.js 20.9+, npm 10+, the configured PostgreSQL database, and
-optionally the existing private Blob store and local Ollama installation.
+Requirements: Node.js 20.9+, npm, access to the configured Neon database and
+private Blob store, an active Supabase Auth project, and optionally the existing
+local Ollama installation.
 
 ```bash
+cp .env.example .env.local
 npm install
 npm run db:generate
 npm run db:migrate:deploy
 npm run dev
 ```
 
-Before running the commands, create `.env.local` from `.env.example` on a new
-checkout, or merge the new variables into an existing local file without
-overwriting retained database and Blob credentials. Generate a unique owner
-access key (12+ characters) and a random session secret (32+ characters). Never
-commit them. Open
-`http://localhost:3000` and sign in with the configured owner access key.
-
-Useful checks:
+Open `http://localhost:3000`. In another terminal, run the bounded local
+processing worker when documents are queued:
 
 ```bash
+npm run worker
+```
+
+The worker processes one model generation at a time. It checkpoints completed
+sections, so retries do not discard or regenerate successful work.
+
+## Verification commands
+
+```bash
+npm run db:validate
+npm run verify:isolation
 npm run lint
 npm run typecheck
 npm test
 npm run build
+npm audit --omit=dev
 ```
 
-## Isolation and privacy
+The explicit integration checks are not part of the normal unit suite:
 
-- PostgreSQL access is forced into the `myexamprep` schema. The discontinued
-  application's `public` schema is not modified by application queries or the
-  Phase 1 migration.
-- Blob objects are private and use a `myexamprep/documents/` prefix. File reads
-  and deletions require the authenticated owner and an owner-scoped database
-  lookup.
-- Original PDFs are stored unchanged. Phase 1 sends no uploaded document to
-  Ollama or another AI provider.
-- There is no public registration route. The signed session cookie is HTTP-only,
-  same-site, and secure in production.
-- Every private domain record is rooted in or queryable through an owning user.
+```bash
+npm run acceptance:pdf
+npm run acceptance:scanned-pdf
+npm run acceptance:study-pack
+npm run acceptance:manual-import
+npm run acceptance:ai-offline
+```
+
+The PDF checks expect ignored synthetic fixtures under `tmp/pdfs/`. Integration
+scripts create isolated synthetic records, verify persisted results, and remove
+their records and private Blob objects. The main PDF scenario uses the existing
+local Ollama instance and can take several minutes on a MacBook Air.
+
+## Security and privacy
+
+- Supabase stores passwords; the application never implements password storage.
+- Private server operations validate the Supabase user and then include the
+  local user ID in database queries.
+- The designated administrator role is provisioned server-side only after
+  Supabase reports the exact owner email as verified. Users cannot edit roles.
+- Original PDFs remain unchanged, use private Blob access, and are streamed only
+  after an ownership check.
+- Ollama configuration remains server-side. Uploaded content is treated as
+  untrusted data and cannot modify system configuration.
+- Stable IDs, content versions, timestamps, and idempotency keys prepare data
+  for a later user-isolated offline synchronization layer. No private content or
+  credentials are cached by a service worker in this phase.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[docs/DATABASE.md](docs/DATABASE.md) for implementation boundaries.
+[docs/DATABASE.md](docs/DATABASE.md) for boundaries and data design.

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { UploadIcon } from "@/components/ui/icons";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { checkUserOllama } from "@/server/ai/status";
 import { prisma } from "@/server/db/prisma";
 
@@ -14,14 +14,15 @@ function greeting() {
 }
 
 export default async function OverviewPage() {
-  const owner = await requireOwner();
-  const [documents, attempts, progress, ai] = await Promise.all([
+  const owner = await requireUser();
+  const [documents, documentCount, attempts, progress, noteProgress, ai] = await Promise.all([
     prisma.uploadedDocument.findMany({
       where: { userId: owner.id },
       orderBy: { createdAt: "desc" },
       take: 4,
       include: { subject: { select: { name: true } } },
     }),
+    prisma.uploadedDocument.count({ where: { userId: owner.id } }),
     prisma.examinationAttempt.findMany({
       where: { userId: owner.id },
       orderBy: { createdAt: "desc" },
@@ -32,12 +33,19 @@ export default async function OverviewPage() {
       where: { userId: owner.id },
       _sum: { attemptedQuestions: true, completedSections: true, correctQuestions: true },
     }),
+    prisma.noteReadingProgress.findMany({
+      where: { userId: owner.id },
+      orderBy: { lastReadAt: "desc" },
+      take: 4,
+      include: { note: { select: { id: true, title: true, status: true } } },
+    }),
     checkUserOllama(owner.id),
   ]);
 
   const completedAttempts = attempts.filter((attempt) => attempt.status === "COMPLETED").length;
   const attempted = progress._sum.attemptedQuestions ?? 0;
   const correct = progress._sum.correctQuestions ?? 0;
+  const completedChapters = noteProgress.reduce((sum, item) => sum + (Array.isArray(item.completedChapterIds) ? item.completedChapterIds.length : 0), 0);
 
   return (
     <>
@@ -50,14 +58,14 @@ export default async function OverviewPage() {
         </div>
         <aside className="start-guide">
           <strong>How to begin</strong>
-          <ol><li>Upload one educational PDF.</li><li>Keep the original available for reference.</li><li>Generate study notes in Phase 2.</li><li>Turn verified content into practice.</li></ol>
+          <ol><li>Upload an educational PDF.</li><li>Run the persisted local processing job.</li><li>Study completed lessons as they arrive.</li><li>Review preserved questions before testing.</li></ol>
         </aside>
       </section>
 
       <div className="section-heading"><h2>Learning progress</h2><p>Only recorded activity is shown</p></div>
       <section className="metric-grid" aria-label="Learning progress overview">
-        <div className="card metric"><span className="metric-label">Documents</span><strong className="metric-value">{documents.length}</strong><span className="metric-note">recently available</span></div>
-        <div className="card metric"><span className="metric-label">Sections studied</span><strong className="metric-value">{progress._sum.completedSections ?? 0}</strong><span className="metric-note">recorded completions</span></div>
+        <div className="card metric"><span className="metric-label">Documents</span><strong className="metric-value">{documentCount}</strong><span className="metric-note">private sources</span></div>
+        <div className="card metric"><span className="metric-label">Chapters completed</span><strong className="metric-value">{completedChapters}</strong><span className="metric-note">explicitly marked, not mastery</span></div>
         <div className="card metric"><span className="metric-label">Tests completed</span><strong className="metric-value">{completedAttempts}</strong><span className="metric-note">in recent attempts</span></div>
         <div className="card metric"><span className="metric-label">Verified answers</span><strong className="metric-value">{attempted ? `${correct}/${attempted}` : "—"}</strong><span className="metric-note">no estimate when empty</span></div>
       </section>
@@ -65,9 +73,7 @@ export default async function OverviewPage() {
       <section className="two-column">
         <div>
           <div className="section-heading"><h2>Continue studying</h2><Link href="/app/study-notes">View notes</Link></div>
-          <div className="card panel">
-            <EmptyState title="Nothing in progress yet" description="Reading progress will appear after a source document has study content. Upload a PDF to create your first source record." action={<Link className="link" href="/app/library#upload">Open My Library</Link>} />
-          </div>
+          <div className="card panel">{noteProgress.length ? <div className="document-list">{noteProgress.map((item) => <div className="document-title" key={item.id}><Link href={`/app/study-notes/${item.note.id}`}>{item.note.title}</Link><small>{Math.round(item.progressBasisPoints / 100)}% of chapters marked complete · last read {item.lastReadAt.toLocaleDateString()}</small></div>)}</div> : <EmptyState title="Nothing in progress yet" description="Reading progress appears after you open a real study note. Opening content alone is not treated as mastery." action={<Link className="link" href="/app/study-notes">Open Study Notes</Link>} />}</div>
         </div>
         <div>
           <div className="section-heading"><h2>AI processing</h2><Link href="/app/settings">Configure</Link></div>

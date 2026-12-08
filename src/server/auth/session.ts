@@ -1,89 +1,121 @@
 import "server-only";
 
-import { cookies } from "next/headers";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 
-import { getAuthenticationConfiguration } from "@/config/env";
-import { createOwnerSessionToken, readOwnerSessionToken } from "@/domain/session-token";
+import { roleForVerifiedIdentity } from "@/domain/auth";
 import { prisma } from "@/server/db/prisma";
 
-const SESSION_COOKIE = "myexamprep_session";
-const ownerSelection = { displayName: true, id: true, ownerKey: true } as const;
+import { createServerSupabaseClient } from "./supabase";
 
-async function findOrCreateOwner(ownerKey: string) {
-  const existingOwner = await prisma.user.findUnique({
-    where: { ownerKey },
-    select: ownerSelection,
-  });
-  if (existingOwner) return existingOwner;
+export interface AuthenticatedUser {
+  id: string;
+  authUserId: string;
+  displayName: string;
+  email: string;
+  emailVerifiedAt: Date;
+  role: "USER" | "ADMIN";
+  status: "ACTIVE" | "SUSPENDED";
+}
 
-  try {
-    return await prisma.user.create({
-      data: { ownerKey },
-      select: ownerSelection,
+function identityFromSupabase(user: SupabaseUser) {
+  const email = user.email?.trim().toLowerCase();
+  if (!email) throw new Error("The authenticated identity has no email address.");
+  const displayName = [user.user_metadata.full_name, user.user_metadata.name]
+    .find((value) => typeof value === "string" && value.trim())?.trim().slice(0, 120) ?? "Student";
+  return {
+    authUserId: user.id,
+    displayName,
+    email,
+    emailVerifiedAt: user.email_confirmed_at ? new Date(user.email_confirmed_at) : null,
+  };
+}
+
+export async function provisionSupabaseUser(user: SupabaseUser) {
+  const identity = identityFromSupabase(user);
+  const role = roleForVerifiedIdentity(identity.email, Boolean(identity.emailVerifiedAt));
+
+  return prisma.$transaction(async (transaction) => {
+    const existingByIdentity = await transaction.user.findUnique({
+      where: { supabaseAuthUserId: identity.authUserId },
     });
-  } catch (error) {
-    // Parallel first requests can race to provision the one local owner. If the
-    // other request won, use that row; otherwise preserve the original failure.
-    const concurrentlyCreatedOwner = await prisma.user.findUnique({
-      where: { ownerKey },
-      select: ownerSelection,
+    if (existingByIdentity) {
+      return transaction.user.update({
+        where: { id: existingByIdentity.id },
+        data: {
+          displayName: identity.displayName,
+          email: identity.email,
+          emailVerifiedAt: identity.emailVerifiedAt,
+          role,
+        },
+      });
+    }
+
+    const existingEmail = await transaction.user.findUnique({ where: { email: identity.email } });
+    if (existingEmail) {
+      if (!identity.emailVerifiedAt) throw new Error("Verify this email before linking the account.");
+      return transaction.user.update({
+        where: { id: existingEmail.id },
+        data: {
+          displayName: identity.displayName,
+          emailVerifiedAt: identity.emailVerifiedAt,
+          role,
+          supabaseAuthUserId: identity.authUserId,
+        },
+      });
+    }
+
+    return transaction.user.create({
+      data: {
+        displayName: identity.displayName,
+        email: identity.email,
+        emailVerifiedAt: identity.emailVerifiedAt,
+        role,
+        supabaseAuthUserId: identity.authUserId,
+      },
     });
-    if (concurrentlyCreatedOwner) return concurrentlyCreatedOwner;
-    throw error;
-  }
-}
-
-export async function readOwnerSession() {
-  try {
-    const configuration = getAuthenticationConfiguration();
-    const cookieStore = await cookies();
-    const session = readOwnerSessionToken(
-      cookieStore.get(SESSION_COOKIE)?.value,
-      configuration.sessionSecret,
-    );
-    return session?.ownerKey === configuration.ownerKey ? session : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function createOwnerSession() {
-  const configuration = getAuthenticationConfiguration();
-  const token = createOwnerSessionToken(
-    configuration.ownerKey,
-    configuration.sessionSecret,
-  );
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    maxAge: 7 * 24 * 60 * 60,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
   });
 }
 
-export async function clearOwnerSession() {
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, "", {
-    httpOnly: true,
-    maxAge: 0,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-  });
+async function resolveAuthenticatedUser(): Promise<AuthenticatedUser | null> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  const user = await provisionSupabaseUser(data.user);
+  if (!user.emailVerifiedAt) return null;
+  return {
+    id: user.id,
+    authUserId: user.supabaseAuthUserId,
+    displayName: user.displayName,
+    email: user.email,
+    emailVerifiedAt: user.emailVerifiedAt,
+    role: user.role,
+    status: user.status,
+  };
 }
 
-export async function requireOwner() {
-  const session = await readOwnerSession();
-  if (!session) redirect("/login");
+export const readAuthenticatedUser = cache(resolveAuthenticatedUser);
 
-  return findOrCreateOwner(session.ownerKey);
+export async function requireUser() {
+  const user = await readAuthenticatedUser();
+  if (!user) redirect("/login");
+  if (user.status !== "ACTIVE") redirect("/account-suspended");
+  return user;
 }
 
-export async function requireOwnerForApi() {
-  const session = await readOwnerSession();
-  if (!session) return null;
-  return findOrCreateOwner(session.ownerKey);
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (user.role !== "ADMIN") redirect("/app");
+  return user;
+}
+
+export async function requireUserForApi() {
+  const user = await readAuthenticatedUser();
+  return user?.status === "ACTIVE" ? user : null;
+}
+
+export async function requireAdminForApi() {
+  const user = await requireUserForApi();
+  return user?.role === "ADMIN" ? user : null;
 }

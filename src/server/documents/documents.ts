@@ -70,18 +70,31 @@ export async function completeDocumentUpload(input: {
   if (metadata.contentType !== PDF_MIME_TYPE) {
     throw new Error("Uploaded file is not a PDF.");
   }
-  const result = await prisma.uploadedDocument.updateMany({
-    where: { id: input.documentId, status: "UPLOADING", userId: input.userId },
-    data: {
-      fileSizeBytes: metadata.size,
-      status: "STORED",
-      statusMessage: "Stored privately. Content extraction is reserved for Phase 2.",
-      storagePath: metadata.pathname,
-      uploadedAt: new Date(),
-    },
+  return prisma.$transaction(async (transaction) => {
+    const result = await transaction.uploadedDocument.updateMany({
+      where: { id: input.documentId, status: "UPLOADING", userId: input.userId },
+      data: {
+        fileSizeBytes: metadata.size,
+        status: "QUEUED",
+        statusMessage: "Stored privately and queued for PDF extraction.",
+        storagePath: metadata.pathname,
+        uploadedAt: new Date(),
+      },
+    });
+    if (result.count !== 1) throw new Error("The private upload could not be finalized.");
+    return transaction.documentProcessingJob.upsert({
+      where: { userId_idempotencyKey: { userId: input.userId, idempotencyKey: `document-pipeline:${input.documentId}:v1` } },
+      update: {},
+      create: {
+        documentId: input.documentId,
+        idempotencyKey: `document-pipeline:${input.documentId}:v1`,
+        currentStage: "Waiting for the local processing worker",
+        type: "DOCUMENT_PIPELINE",
+        userId: input.userId,
+      },
+      select: { id: true },
+    });
   });
-  if (result.count !== 1) throw new Error("The private upload could not be finalized.");
-  return result;
 }
 
 export async function listDocuments(userId: string, limit = 50) {
@@ -112,10 +125,25 @@ export async function getOwnedDocument(userId: string, documentId: string) {
         take: 1,
       },
       studyNotes: {
-        where: { status: "READY" },
         orderBy: { version: "desc" },
         take: 1,
-        include: { chapters: { orderBy: { position: "asc" } } },
+        include: { chapters: { orderBy: { position: "asc" }, include: { sections: { orderBy: { position: "asc" } } } } },
+      },
+      processingJobs: { orderBy: { createdAt: "desc" }, take: 1, include: { errors: { orderBy: { createdAt: "desc" }, take: 5 } } },
+      extractionWarnings: { where: { resolvedAt: null }, orderBy: [{ pageNumber: "asc" }, { createdAt: "asc" }] },
+      examinations: {
+        where: { origin: "ORIGINAL" },
+        include: {
+          sections: {
+            orderBy: { position: "asc" },
+            include: {
+              questions: {
+                orderBy: { position: "asc" },
+                include: { options: { orderBy: { position: "asc" } } },
+              },
+            },
+          },
+        },
       },
       subject: { select: { name: true } },
       _count: { select: { bookmarks: true, examinations: true, highlights: true, studyNotes: true } },

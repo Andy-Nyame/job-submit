@@ -55,9 +55,10 @@ export function UploadDocumentForm({ storageConfigured }: { storageConfigured: b
         const result = (await completion.json().catch(() => null)) as { error?: string } | null;
         throw new Error(result?.error ?? "The private upload could not be finalized.");
       }
+      const result = (await completion.json()) as { jobId: string };
       form.reset();
       setProgress(100);
-      router.refresh();
+      router.push(`/app/library/${documentId}?job=${encodeURIComponent(result.jobId)}`);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "The PDF could not be uploaded.");
     } finally {
@@ -68,7 +69,7 @@ export function UploadDocumentForm({ storageConfigured }: { storageConfigured: b
   return (
     <form className="card upload-card" id="upload" onSubmit={onSubmit}>
       <h2>Add study material</h2>
-      <p>Original PDFs are stored unchanged and privately. No document content is sent to Ollama or any external AI provider in Phase 1.</p>
+      <p>Original PDFs are stored unchanged and privately. Selectable text is extracted locally; only the configured local Ollama model receives bounded source sections for note generation.</p>
       {!storageConfigured ? <div className="form-message">Private Vercel Blob storage is not configured. Add BLOB_READ_WRITE_TOKEN on the server before uploading.</div> : null}
       {error ? <div className="form-message" role="alert">{error}</div> : null}
       <div className="form-grid" style={{ marginTop: 18 }}>

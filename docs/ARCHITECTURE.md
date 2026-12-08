@@ -2,40 +2,77 @@
 
 ## Runtime boundaries
 
-- `src/app`: routes, layouts, metadata, server actions, and narrow API handlers.
-- `src/components`: responsive shell and focused interface components.
-- `src/domain`: framework-independent validation and examination/document contracts.
-- `src/server/auth`: single-owner signed-session enforcement.
-- `src/server/db`: the isolated Prisma database client.
-- `src/server/documents`: private storage registration and owner-scoped data access.
-- `src/server/ai`: provider interface and the Ollama implementation.
-- `src/server/settings`: persisted user preferences.
-- `prisma`: the complete relational model and isolated foundation migration.
+- `src/app`: routes, layouts, server actions, and narrow HTTP handlers.
+- `src/components`: application shell, upload workflow, processing status, and
+  focused study-reader controls.
+- `src/domain`: framework-independent validation, question parsing, and data
+  contracts.
+- `src/server/auth`: Supabase session verification, local identity provisioning,
+  account-state checks, and role authorization.
+- `src/server/documents`: ownership-scoped document and private Blob operations.
+- `src/server/pdf`: bounded PDF inspection and page extraction.
+- `src/server/processing`: staged, persistent document-to-note pipeline and
+  single-concurrency local worker.
+- `src/server/ai`: provider interface and schema-validated Ollama adapter.
+- `src/server/db`: isolated Prisma client.
+- `prisma`: relational model and forward-only migrations.
 
-Server Components query through server modules. Client Components receive only
-the fields needed to render or to initiate a narrowly authorized operation.
-Mutating routes and Server Actions authenticate independently.
+Server Components query through server-only modules. Client Components receive
+only render data or identifiers for narrowly authorized operations. Mutating
+route handlers and Server Actions authenticate independently.
 
-## Implemented in Phase 1
+## Authentication and administration
 
-- responsive application navigation and focused reading workspace;
-- light/dark appearance and persisted preferences;
-- secure single-owner sessions without public registration;
-- private, validated PDF upload registration, retrieval, listing, and deletion;
-- document metadata and honest processing states;
-- Ollama endpoint/model availability check and graceful offline reporting;
-- complete relational foundations for study content, exams, attempts, marking,
-  progress, processing errors, and generation provenance.
+Supabase Auth provides registration, email verification, password recovery,
+password reset, and persistent sessions. Proxy middleware refreshes cookies;
+protected server routes still call `getUser()` and enforce status/ownership.
 
-## Prepared, not implemented
+The verified account `nyameandy8@gmail.com` is provisioned as `ADMIN` on the
+server. Every other account defaults to `USER`. The administrator dashboard uses
+persisted application data and records purpose-limited administrative actions.
+It does not expose a role-editing operation.
 
-PDF extraction, OCR, note generation, test reconstruction/generation, the timed
-exam runner, and written-answer marking have versioned models and route space,
-but no placeholder implementation. Existing content and non-AI features are
-designed to remain usable while Ollama is offline.
+## Document processing
 
-## Future processing boundary
+The idempotent pipeline persists every stage:
 
-Long inputs must be split into bounded page/chapter jobs. A content checksum,
-provider/model identifiers, prompt version, and output version prevent needless
-regeneration and keep historical examinations reproducible.
+1. extract ordered pages and warnings;
+2. identify and persist original questions;
+3. check Ollama/model availability;
+4. generate a structured topic outline;
+5. generate and persist one bounded lesson at a time;
+6. validate structured output;
+7. record question-to-note coverage;
+8. assemble and publish the versioned note.
+
+Each job stores checkpoints, completed units, failures, retry state, and model
+request metadata. A document/model/prompt/version identity prevents duplicate
+jobs. Cancellation and model outages leave completed sections readable.
+
+Selectable text extraction is AI-independent. Image-only or unreadable pages
+are never silently dropped: they receive explicit warnings and remain available
+through the original PDF. No local OCR engine or OCR model is bundled; manual
+correction/import is the bounded fallback.
+
+## Study content
+
+Generated lessons distinguish extracted grounding, AI explanation,
+supplementary knowledge, and uncertainty. Source references point to stored page
+identities rather than invented quotations. Users can search notes, choose a
+font size, edit into a new version, and persist explicit chapter completion,
+bookmarks, highlights, and personal notes.
+
+Subject packs consolidate ready notes while retaining document and examination
+year identities. Extracted questions remain versioned and editable for the
+future examination engine.
+
+## AI independence and future offline work
+
+Authentication, original PDF access, selectable-text extraction, saved notes,
+manual imports, question review, and learning progress do not require Ollama.
+AI generation is local-only and accessed from server code.
+
+The data layer uses stable UUIDs, monotonically versioned content, timestamps,
+and idempotency keys. Those choices support a later PWA with per-user IndexedDB,
+downloaded packs, offline attempts, and a conflict-aware sync queue. Phase 2 does
+not install a service worker or cache private responses.
